@@ -1,0 +1,691 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>사주 타로 리딩 테이블</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600&family=Gowun+Batang:wght@400;700&display=swap');
+  :root{
+    --night:#0b0a16; --obsidian:#080611; --panel:#14111f; --panel2:#1b1730;
+    --gold:#c8a24a; --goldBright:#e6c877; --cream:#ece2c9; --jade:#7fae95;
+    --oxblood:#8f2d2d; --line:rgba(200,162,74,.28); --dim:rgba(236,226,201,.55);
+    --serif:'Gowun Batang','Nanum Myeongjo',ui-serif,Georgia,serif;
+    --cinzel:'Cinzel',ui-serif,Georgia,serif;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;background:var(--obsidian);}
+  #root{min-height:100vh;}
+  .star{position:absolute;border-radius:50%;background:#fff;animation:tw 3.5s infinite ease-in-out;}
+  @keyframes tw{0%,100%{opacity:.15}50%{opacity:.9}}
+  @keyframes floaty{0%,100%{transform:translateY(0)}50%{transform:translateY(-7px)}}
+  @keyframes deal{0%{transform:translateY(-330px) rotate(-16deg) scale(.68);opacity:0}55%{opacity:1}80%{transform:translateY(9px) rotate(3deg) scale(1.05)}100%{transform:translateY(0) rotate(0) scale(1);opacity:1}}
+  @keyframes spark{0%{transform:translate(-50%,-50%) scale(.2);opacity:0}25%{opacity:1}100%{transform:translate(calc(-50% + var(--tx)),calc(-50% + var(--ty))) scale(1);opacity:0}}
+  @keyframes ring{0%{transform:translate(-50%,-50%) scale(.5);opacity:0}40%{opacity:.8}100%{transform:translate(-50%,-50%) scale(1.6);opacity:0}}
+  @keyframes fill{from{width:0}to{width:100%}}
+  @keyframes glow{0%,100%{filter:drop-shadow(0 0 8px rgba(200,162,74,.35))}50%{filter:drop-shadow(0 0 20px rgba(200,162,74,.75))}}
+  @keyframes up{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:translateY(0)}}
+  @keyframes handL{0%,100%{transform:rotate(0deg)}50%{transform:rotate(-14deg)}}
+  @keyframes handR{0%,100%{transform:rotate(0deg)}50%{transform:rotate(14deg)}}
+  @keyframes bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-5px)}}
+  @keyframes eyeGlow{0%,100%{opacity:.5}50%{opacity:1}}
+  @keyframes fanIn{from{opacity:0;transform:translateY(24px)}to{opacity:1}}
+  .fadeup{animation:up .6s ease both;}
+  .btn{font-family:var(--serif);cursor:pointer;border:none;transition:transform .15s, box-shadow .2s;}
+  .btn:hover{transform:translateY(-2px);}
+  .btn:active{transform:translateY(0);}
+  .btn:disabled{cursor:not-allowed;}
+  .btn:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--goldBright);outline-offset:2px;}
+  input,select,textarea{font-family:var(--serif);}
+  .mhL{transform-origin:70px 118px;}
+  .mhR{transform-origin:80px 118px;}
+  .shuffleHandL{animation:handL 1.1s ease-in-out infinite;}
+  .shuffleHandR{animation:handR 1.1s ease-in-out infinite;}
+  .fancard{transition:transform .35s cubic-bezier(.2,.7,.3,1), left .35s ease, top .35s ease;}
+  ::-webkit-scrollbar{height:8px;width:8px;}
+  ::-webkit-scrollbar-thumb{background:rgba(200,162,74,.35);border-radius:8px;}
+  @media (prefers-reduced-motion: reduce){.star,.btn,*{animation:none!important;transition:none!important;}}
+</style>
+<script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+<script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+<script src="https://unpkg.com/@babel/standalone@7/babel.min.js"></script>
+</head>
+<body>
+<div id="root"></div>
+
+<script type="text/babel" data-presets="react">
+const { useState, useEffect, useRef } = React;
+
+/* ============================ 사주 엔진 (천문 절기) ============================ */
+const STEMS=["갑","을","병","정","무","기","경","신","임","계"];
+const STEMS_H=["甲","乙","丙","丁","戊","己","庚","辛","壬","癸"];
+const BR=["자","축","인","묘","진","사","오","미","신","유","술","해"];
+const BR_H=["子","丑","寅","卯","辰","巳","午","未","申","酉","戌","亥"];
+const BR_TIME=["자시","축시","인시","묘시","진시","사시","오시","미시","신시","유시","술시","해시"];
+const ZODIAC=["쥐","소","호랑이","토끼","용","뱀","말","양","원숭이","닭","개","돼지"];
+const STEM_EL=["목","목","화","화","토","토","금","금","수","수"];
+const BR_EL=["수","토","목","목","토","화","화","토","금","금","토","수"];
+const EL_COLOR={목:"#5c9e6b",화:"#c05442",토:"#c8a24a",금:"#c9cdd4",수:"#4d7fb0"};
+const EL_TRAIT={목:"뻗어나가는 성장과 추진의",화:"밝게 드러나는 열정과 화합의",토:"묵직한 안정과 포용의",금:"단단한 결단과 원칙의",수:"유연한 지혜와 소통의"};
+const mod=(n,m)=>((n%m)+m)%m;
+const TZ=9;
+function jdn(y,m,d){const a=Math.floor((14-m)/12),yy=y+4800-a,mm=m+12*a-3;
+  return d+Math.floor((153*mm+2)/5)+365*yy+Math.floor(yy/4)-Math.floor(yy/100)+Math.floor(yy/400)-32045;}
+function toJD(y,m,d,H=0,Min=0){if(m<=2){y-=1;m+=12;}const A=Math.floor(y/100),B=2-A+Math.floor(A/4);
+  return Math.floor(365.25*(y+4716))+Math.floor(30.6001*(m+1))+d+(H+Min/60)/24+B-1524.5;}
+function sunLongitude(jd){const T=(jd-2451545.0)/36525;
+  const L0=280.46646+36000.76983*T+0.0003032*T*T;
+  const M=(357.52911+35999.05029*T-0.0001537*T*T)*Math.PI/180;
+  const C=(1.914602-0.004817*T-0.000014*T*T)*Math.sin(M)+(0.019993-0.000101*T)*Math.sin(2*M)+0.000289*Math.sin(3*M);
+  const Om=(125.04-1934.136*T)*Math.PI/180;
+  return mod(L0+C-0.00569-0.00478*Math.sin(Om),360);}
+function termJD(guess,target){let jd=guess;for(let i=0;i<8;i++){const L=sunLongitude(jd);
+  const diff=mod(target-L+540,360)-180;jd+=diff*1.0146;if(Math.abs(diff)<1e-6)break;}return jd;}
+const NODES=[{deg:315,m:2,d:4,br:2},{deg:345,m:3,d:6,br:3},{deg:15,m:4,d:5,br:4},{deg:45,m:5,d:6,br:5},
+  {deg:75,m:6,d:6,br:6},{deg:105,m:7,d:7,br:7},{deg:135,m:8,d:8,br:8},{deg:165,m:9,d:8,br:9},
+  {deg:195,m:10,d:8,br:10},{deg:225,m:11,d:7,br:11},{deg:255,m:12,d:7,br:0},{deg:285,m:1,d:6,br:1}];
+function computeSaju(y,mo,d,hour,minute,hasTime){
+  const birthJD=toJD(y,mo,d,(hasTime?hour:12)-TZ,hasTime?minute:0);
+  const ipchun=termJD(toJD(y,2,4,12,0),315);
+  const solarYear=birthJD<ipchun?y-1:y;
+  const yStem=mod(solarYear-4,10),yBr=mod(solarYear-4,12);
+  let best=-1e12,mBr=0;
+  for(const yr of [y-1,y]) for(const n of NODES){const jd=termJD(toJD(yr,n.m,n.d,12,0),n.deg);
+    if(jd<=birthJD&&jd>best){best=jd;mBr=n.br;}}
+  const off=mod(mBr-2,12);
+  const mStem=mod((yStem%5)*2+2+off,10);
+  const dIdx=mod(jdn(y,mo,d)-2445733,60),dStem=dIdx%10,dBr=dIdx%12;
+  const pillars={year:{s:yStem,b:yBr},month:{s:mStem,b:mBr},day:{s:dStem,b:dBr}};
+  if(hasTime){const hBr=Math.floor(mod(hour+1,24)/2);pillars.hour={s:hBr===0? mod((dStem%5)*2,10):mod((dStem%5)*2+hBr,10),b:hBr};}
+  const el={목:0,화:0,토:0,금:0,수:0};
+  Object.values(pillars).forEach(p=>{el[STEM_EL[p.s]]++;el[BR_EL[p.b]]++;});
+  return {pillars,el,dayMaster:STEMS[dStem],dayMasterEl:STEM_EL[dStem],zodiac:ZODIAC[yBr],solarYear};
+}
+
+/* ============================ 타로 덱 + RWS 이미지 ============================ */
+const MAJORS=[["바보","The Fool","🃏"],["마법사","The Magician","🎩"],["여사제","The High Priestess","🌙"],
+  ["여황제","The Empress","👑"],["황제","The Emperor","🏛️"],["교황","The Hierophant","⛪"],
+  ["연인","The Lovers","💞"],["전차","The Chariot","🛡️"],["힘","Strength","🦁"],["은둔자","The Hermit","🏮"],
+  ["운명의 수레바퀴","Wheel of Fortune","🎡"],["정의","Justice","⚖️"],["매달린 사람","The Hanged Man","🙃"],
+  ["죽음","Death","🦋"],["절제","Temperance","🍷"],["악마","The Devil","😈"],["탑","The Tower","🗼"],
+  ["별","The Star","⭐"],["달","The Moon","🌕"],["태양","The Sun","☀️"],["심판","Judgement","📯"],["세계","The World","🌍"]];
+const ROMAN=["0","I","II","III","IV","V","VI","VII","VIII","IX","X","XI","XII","XIII","XIV","XV","XVI","XVII","XVIII","XIX","XX","XXI"];
+const SUITS={wands:{ko:"완드",sym:"🔥",color:"#b4471f"},cups:{ko:"컵",sym:"🍷",color:"#3a76a8"},
+  swords:{ko:"소드",sym:"⚔️",color:"#6b7482"},pentacles:{ko:"펜타클",sym:"🪙",color:"#a3822e"}};
+const RANKS=[["A","에이스"],["2","2"],["3","3"],["4","4"],["5","5"],["6","6"],["7","7"],["8","8"],["9","9"],["10","10"],["P","페이지"],["N","나이트"],["Q","퀸"],["K","킹"]];
+const MAJOR_FILE=["00_Fool","01_Magician","02_High_Priestess","03_Empress","04_Emperor","05_Hierophant","06_Lovers","07_Chariot","08_Strength","09_Hermit","10_Wheel_of_Fortune","11_Justice","12_Hanged_Man","13_Death","14_Temperance","15_Devil","16_Tower","17_Star","18_Moon","19_Sun","20_Judgement","21_World"];
+const SUIT_FILE={wands:"Wands",cups:"Cups",swords:"Swords",pentacles:"Pents"};
+const RANK_NUM={A:"01","2":"02","3":"03","4":"04","5":"05","6":"06","7":"07","8":"08","9":"09","10":"10",P:"11",N:"12",Q:"13",K:"14"};
+const wm=f=>`https://commons.wikimedia.org/wiki/Special:FilePath/${f}.jpg?width=500`;
+function buildDeck(){const deck=[];
+  MAJORS.forEach(([ko,en,sym],i)=>deck.push({id:"M"+i,type:"major",ko,en,sym,roman:ROMAN[i],color:"#7c5bd0",img:wm("RWS_Tarot_"+MAJOR_FILE[i])}));
+  Object.entries(SUITS).forEach(([key,s])=>RANKS.forEach(([r,rko])=>
+    deck.push({id:key+"-"+r,type:"minor",suit:key,ko:s.ko+" "+rko,en:r+" of "+key,sym:s.sym,rank:r,color:s.color,img:wm(SUIT_FILE[key]+RANK_NUM[r])})));
+  return deck;}
+const DECK=buildDeck();
+const POSITIONS=[{key:"past",ko:"과거",sub:"흘러온 흐름",frame:"지나온 자리에서 이 기운이 오늘의 당신을 빚었습니다."},
+  {key:"present",ko:"현재",sub:"지금의 자리",frame:"지금 이 순간을 관통하는 핵심 기류입니다."},
+  {key:"future",ko:"미래",sub:"다가올 국면",frame:"이대로 흐른다면 머지않아 마주할 국면입니다."},
+  {key:"inner",ko:"내면",sub:"마음 속 상황",frame:"겉으로 잘 드러나지 않는 당신의 속마음입니다."},
+  {key:"outer",ko:"외부",sub:"둘러싼 환경",frame:"주변 사람과 환경이 만들어내는 조건입니다."},
+  {key:"obstacle",ko:"방해",sub:"넘어야 할 벽",frame:"넘어서야 할 매듭이자, 뒤집으면 열쇠가 되는 지점입니다."}];
+
+/* ============================ 78장 정/역 의미 (오프라인 해석용) ============================ */
+const MEANINGS={
+  M0:{up:"순수한 새 출발과 자유로운 도약",rev:"준비 없는 무모함, 경솔한 선택"},
+  M1:{up:"의지와 능력으로 뜻을 현실로 만드는 힘",rev:"재능의 낭비, 자신감 부족이나 속임수"},
+  M2:{up:"직관과 내면의 지혜, 아직 감춰진 진실",rev:"직관을 외면함, 풀리지 않는 비밀"},
+  M3:{up:"풍요와 돌봄, 무르익는 결실",rev:"창조력의 정체, 지나친 의존"},
+  M4:{up:"안정된 권위와 질서, 책임감",rev:"독단과 경직, 통제의 상실"},
+  M5:{up:"전통과 배움, 신뢰할 만한 가르침",rev:"관습에 대한 반발, 형식주의"},
+  M6:{up:"사랑과 조화, 가치가 걸린 중요한 선택",rev:"불화와 어긋남, 잘못된 결정"},
+  M7:{up:"의지의 승리와 전진, 단단한 자기 통제",rev:"방향 상실과 조급함"},
+  M8:{up:"부드러운 용기와 인내, 내면의 힘",rev:"자기 의심과 소진"},
+  M9:{up:"성찰과 내면 탐구, 지혜로운 고독",rev:"고립과 회피, 방향 없는 방황"},
+  M10:{up:"전환점과 순환, 흐름을 타는 행운",rev:"통제 밖의 변화와 지연"},
+  M11:{up:"공정한 판단과 인과응보, 균형",rev:"불공정과 책임 회피, 편향"},
+  M12:{up:"관점의 전환과 내려놓음, 잠시의 유예",rev:"무의미한 희생과 정체"},
+  M13:{up:"낡은 것의 끝과 재생, 근본적 변화",rev:"변화에 대한 저항과 집착"},
+  M14:{up:"균형과 조율, 인내로운 융합",rev:"불균형과 과함, 조화의 상실"},
+  M15:{up:"집착과 유혹, 스스로 채운 속박",rev:"속박을 자각하고 벗어남, 해방"},
+  M16:{up:"급작스런 붕괴와 충격적 각성",rev:"위기를 미루거나 회피함, 두려움"},
+  M17:{up:"희망과 치유, 다시 차오르는 영감",rev:"실망과 자신감의 상실"},
+  M18:{up:"불안과 환상, 무의식이 보내는 신호",rev:"혼란이 걷히고 진실이 드러남"},
+  M19:{up:"성공과 활력, 환한 기쁨",rev:"일시적 흐림, 지연된 기쁨"},
+  M20:{up:"각성과 부름, 재평가를 거친 부활",rev:"자기 비판과 미룬 결단"},
+  M21:{up:"완성과 성취, 한 여정의 통합",rev:"미완성, 마무리의 지연"},
+  "wands-A":{up:"열정의 불씨, 영감 어린 새 시작",rev:"동기 부족과 시작의 지연"},
+  "wands-2":{up:"미래를 그리는 계획과 결정의 기로",rev:"우유부단, 부실한 계획"},
+  "wands-3":{up:"확장과 전망, 기다림 끝의 결실",rev:"지연과 좁은 시야"},
+  "wands-4":{up:"안정된 기반 위의 축하와 귀향",rev:"불안정, 미완의 축하"},
+  "wands-5":{up:"경쟁과 부딪힘, 활발한 갈등",rev:"긴장의 완화, 갈등 회피"},
+  "wands-6":{up:"승리와 인정, 뿌듯한 성취",rev:"지연된 인정, 자만"},
+  "wands-7":{up:"자기 자리를 지키는 방어와 도전",rev:"압도됨, 포기하고 싶은 마음"},
+  "wands-8":{up:"빠른 전개와 진전, 반가운 소식",rev:"서두름의 부작용, 지연"},
+  "wands-9":{up:"끈기와 경계, 마지막 버팀",rev:"소진과 과도한 방어"},
+  "wands-10":{up:"과중한 책임과 짐의 무게",rev:"짐을 내려놓고 위임함"},
+  "wands-P":{up:"탐구심과 새 열정, 배움의 기운",rev:"산만함과 미성숙"},
+  "wands-N":{up:"모험과 열정적 돌진",rev:"무모함과 성급함"},
+  "wands-Q":{up:"자신감과 매력, 넘치는 활력",rev:"질투와 불안정"},
+  "wands-K":{up:"비전 있는 리더십과 추진력",rev:"독선과 성급한 결정"},
+  "cups-A":{up:"새 감정과 사랑의 시작, 마음의 충만",rev:"감정의 억압과 공허함"},
+  "cups-2":{up:"서로 이끌리는 결합과 화합",rev:"관계의 균열과 불화"},
+  "cups-3":{up:"우정과 축하, 함께하는 기쁨",rev:"과함, 소원해진 사이"},
+  "cups-4":{up:"권태와 무관심, 재검토의 시기",rev:"권태를 벗고 새 기회를 알아챔"},
+  "cups-5":{up:"상실의 슬픔과 후회",rev:"회복, 남아 있는 것에 눈을 돌림"},
+  "cups-6":{up:"추억과 향수, 순수한 마음",rev:"과거에 대한 집착과 미련"},
+  "cups-7":{up:"여러 갈래의 선택과 몽상",rev:"명료함, 현실을 직시함"},
+  "cups-8":{up:"익숙함을 떠나 더 깊은 것을 찾음",rev:"떠나지 못하고 맴돎"},
+  "cups-9":{up:"만족과 소원의 성취",rev:"겉치레 만족, 지나친 욕심"},
+  "cups-10":{up:"가정의 행복과 정서적 완성",rev:"이상과 현실의 괴리, 불화"},
+  "cups-P":{up:"감성과 창의, 마음이 담긴 소식",rev:"감정의 미성숙과 실망"},
+  "cups-N":{up:"낭만과 제안, 이상을 좇음",rev:"변덕과 비현실"},
+  "cups-Q":{up:"따뜻한 공감과 깊은 직관",rev:"감정 과잉과 의존"},
+  "cups-K":{up:"정서적 균형과 관대함",rev:"감정의 억압과 냉담"},
+  "swords-A":{up:"명료한 통찰과 결단의 시작",rev:"혼란과 잘못된 판단"},
+  "swords-2":{up:"교착과 결정의 유예, 팽팽한 균형",rev:"직면을 통한 교착의 해소"},
+  "swords-3":{up:"상심과 아픔, 이별의 통증",rev:"용서와 회복, 아픔의 완화"},
+  "swords-4":{up:"휴식과 회복, 잠시의 재충전",rev:"쉬지 못한 번아웃"},
+  "swords-5":{up:"이겨도 상처가 남는 갈등",rev:"화해와 갈등의 종식"},
+  "swords-6":{up:"어려움에서 벗어나는 이행",rev:"미해결 속의 정체"},
+  "swords-7":{up:"전략과 기지, 은밀한 움직임",rev:"탄로와 자기기만"},
+  "swords-8":{up:"스스로 갇힌 듯한 속박감",rev:"제약에서 풀려나는 자각"},
+  "swords-9":{up:"불안과 걱정, 밤을 지새우는 자책",rev:"불안이 가라앉고 희망이 돌아옴"},
+  "swords-10":{up:"밑바닥, 고통스러운 종결",rev:"바닥을 치고 반등하는 회복의 시작"},
+  "swords-P":{up:"호기심과 예리한 관찰",rev:"성급한 말과 험담"},
+  "swords-N":{up:"신속한 행동과 돌진",rev:"무모함과 공격성"},
+  "swords-Q":{up:"명석함과 독립적 판단",rev:"지나친 냉정과 비판"},
+  "swords-K":{up:"지성과 원칙, 흔들림 없는 권위",rev:"독단과 냉혹함"},
+  "pentacles-A":{up:"새 기회, 풍요의 씨앗",rev:"기회의 상실, 물질적 불안"},
+  "pentacles-2":{up:"유연한 균형 잡기와 관리",rev:"과부하와 뒤엉킨 우선순위"},
+  "pentacles-3":{up:"협업과 숙련, 인정받는 실력",rev:"부실함과 협업의 문제"},
+  "pentacles-4":{up:"안정과 소유, 지키려는 마음",rev:"인색과 집착, 통제욕"},
+  "pentacles-5":{up:"궁핍과 소외, 힘든 시기",rev:"회복과 내미는 도움의 손길"},
+  "pentacles-6":{up:"나눔과 관대함, 주고받음",rev:"불균형한 거래, 조건 붙은 호의"},
+  "pentacles-7":{up:"인내와 장기적 투자, 중간 점검",rev:"조급함과 미흡한 성과"},
+  "pentacles-8":{up:"숙련과 성실한 노력, 배움",rev:"매너리즘과 떨어진 완성도"},
+  "pentacles-9":{up:"자립과 풍요, 결실의 여유",rev:"과소비와 불안정"},
+  "pentacles-10":{up:"부와 유산, 든든한 기반",rev:"재정 갈등과 불안정"},
+  "pentacles-P":{up:"학습과 실용적 목표",rev:"산만함과 부족한 실행"},
+  "pentacles-N":{up:"성실함과 꾸준함, 책임감",rev:"정체와 지루한 반복"},
+  "pentacles-Q":{up:"풍요로운 돌봄과 실용적 지혜",rev:"자기 방치, 지나친 부담"},
+  "pentacles-K":{up:"성취와 안정된 부, 관대함",rev:"탐욕과 물질에의 집착"},
+};
+
+/* ============================ 리빌 사운드 ============================ */
+let _actx=null;
+function ensureAudio(){try{if(!_actx)_actx=new (window.AudioContext||window.webkitAudioContext)();
+  if(_actx.state==="suspended")_actx.resume();}catch(e){}}
+function chime(muted){if(muted||!_actx)return;try{const ctx=_actx,now=ctx.currentTime;
+  [523.25,659.25,783.99,1046.5].forEach((f,i)=>{const o=ctx.createOscillator(),g=ctx.createGain();
+    o.type="sine";o.frequency.value=f;o.connect(g);g.connect(ctx.destination);const t=now+i*0.05;
+    g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(0.09,t+0.02);
+    g.gain.exponentialRampToValueAtTime(0.0001,t+1.0);o.start(t);o.stop(t+1.05);});}catch(e){}}
+
+/* ============================ 타로마스터 (오리지널 SVG 캐릭터) ============================ */
+function Master({mood="idle",size=140}){
+  const shuffling=mood==="shuffle";
+  return (
+    <div style={{width:size,animation:"bob 4.5s ease-in-out infinite",filter:"drop-shadow(0 12px 22px rgba(0,0,0,.5))"}}>
+      <svg viewBox="0 0 150 200" width={size} height={size*200/150} role="img" aria-label="타로마스터">
+        <defs>
+          <linearGradient id="robe" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stopColor="#3a2c6e"/><stop offset="1" stopColor="#1c1440"/>
+          </linearGradient>
+          <linearGradient id="hood" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stopColor="#4a3a86"/><stop offset="1" stopColor="#241a54"/>
+          </linearGradient>
+          <radialGradient id="aura" cx="0.5" cy="0.4" r="0.6">
+            <stop offset="0" stopColor="rgba(200,162,74,.45)"/><stop offset="1" stopColor="rgba(200,162,74,0)"/>
+          </radialGradient>
+        </defs>
+        <ellipse cx="75" cy="95" rx="70" ry="80" fill="url(#aura)"/>
+        {/* 로브 */}
+        <path d="M40 96 Q75 78 110 96 L128 190 Q75 200 22 190 Z" fill="url(#robe)" stroke="#c8a24a" strokeWidth="1.4"/>
+        {/* 로브 별 장식 */}
+        {[[55,150],[92,140],[70,168],[105,162],[45,175],[84,182]].map((p,i)=>(
+          <text key={i} x={p[0]} y={p[1]} fontSize="9" fill="#c8a24a" opacity="0.85" textAnchor="middle">✦</text>
+        ))}
+        {/* 소매 + 손 (셔플 시 흔들림) */}
+        <g className={shuffling?"mhL shuffleHandL":"mhL"}>
+          <path d="M44 104 Q34 128 52 132 L66 120 Q56 108 44 104 Z" fill="#2c2160" stroke="#c8a24a" strokeWidth="1"/>
+          <ellipse cx="58" cy="128" rx="8" ry="6" fill="#e7c9a3"/>
+        </g>
+        <g className={shuffling?"mhR shuffleHandR":"mhR"}>
+          <path d="M106 104 Q116 128 98 132 L84 120 Q94 108 106 104 Z" fill="#2c2160" stroke="#c8a24a" strokeWidth="1"/>
+          <ellipse cx="92" cy="128" rx="8" ry="6" fill="#e7c9a3"/>
+        </g>
+        {/* 목/얼굴 */}
+        <ellipse cx="75" cy="70" rx="20" ry="23" fill="#e7c9a3"/>
+        {/* 눈 가림 그림자 밴드 */}
+        <rect x="53" y="60" width="44" height="12" rx="6" fill="#0e0a1a"/>
+        <circle cx="66" cy="66" r="2.1" fill="#e6c877" style={{animation:"eyeGlow 2.6s ease-in-out infinite"}}/>
+        <circle cx="84" cy="66" r="2.1" fill="#e6c877" style={{animation:"eyeGlow 2.6s ease-in-out infinite",animationDelay:".3s"}}/>
+        {/* 후드 */}
+        <path d="M46 74 Q40 30 75 26 Q110 30 104 74 Q90 58 75 58 Q60 58 46 74 Z" fill="url(#hood)" stroke="#c8a24a" strokeWidth="1.4"/>
+        {/* 제3의 눈 보석 */}
+        <path d="M75 50 l4 5 -4 5 -4 -5 Z" fill="#b98cff"/>
+        <circle cx="75" cy="55" r="1.4" fill="#fff" opacity=".8"/>
+        {/* 초승달 브로치 */}
+        <path d="M75 100 a7 7 0 1 0 0.1 0 a5 5 0 1 1 -0.1 0 Z" fill="#e6c877"/>
+      </svg>
+    </div>
+  );
+}
+function Speech({children}){
+  return (
+    <div style={{position:"relative",maxWidth:420,margin:"0 auto",background:"linear-gradient(180deg,#1e1836,#171227)",
+      border:"1px solid var(--line)",borderRadius:14,padding:"12px 16px",color:"var(--cream)",
+      fontSize:14.5,lineHeight:1.7,boxShadow:"0 10px 26px rgba(0,0,0,.4)"}}>
+      <div style={{position:"absolute",top:-9,left:"50%",transform:"translateX(-50%) rotate(45deg)",
+        width:16,height:16,background:"#1e1836",borderLeft:"1px solid var(--line)",borderTop:"1px solid var(--line)"}}/>
+      {children}
+    </div>
+  );
+}
+
+/* ============================ 카드 그림 ============================ */
+function CardFace({card,reversed,w=118}){
+  const [err,setErr]=useState(false);
+  const h=w*1.62;
+  return (
+    <div style={{width:w,height:h,borderRadius:10,position:"relative",overflow:"hidden",
+      background:"#efe7cf",border:"2px solid var(--gold)",boxShadow:"0 10px 26px rgba(0,0,0,.55)"}}>
+      {!err
+        ? <img src={card.img} alt={card.en} loading="eager" referrerPolicy="no-referrer" onError={()=>setErr(true)}
+            style={{width:"100%",height:"100%",objectFit:"cover",display:"block"}}/>
+        : <FallbackFace card={card} w={w}/>}
+      <div style={{position:"absolute",left:0,right:0,bottom:0,
+        background:"linear-gradient(to top, rgba(16,12,22,.94), rgba(16,12,22,.55) 60%, transparent)",
+        color:"var(--cream)",fontFamily:"var(--serif)",fontSize:Math.max(11,w*0.12),fontWeight:700,
+        textAlign:"center",padding:(w*0.16)+"px 2px "+(w*0.055)+"px"}}>{card.ko}</div>
+      {reversed && <div style={{position:"absolute",top:6,left:6,background:"var(--oxblood)",color:"#fff",
+        fontSize:Math.max(9,w*0.082),fontWeight:700,padding:"2px 7px",borderRadius:5,fontFamily:"var(--serif)",
+        boxShadow:"0 2px 6px rgba(0,0,0,.45)"}}>역방향</div>}
+    </div>
+  );
+}
+function FallbackFace({card,w=118}){
+  return (
+    <div style={{width:"100%",height:"100%",background:"linear-gradient(160deg,#efe7cf,#ddd0ab)",
+      display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"space-between",padding:"9px 6px"}}>
+      <div style={{position:"absolute",inset:4,borderRadius:7,border:"1px solid "+card.color+"55",pointerEvents:"none"}}/>
+      <div style={{fontFamily:"var(--cinzel)",fontSize:w*0.11,letterSpacing:1,color:card.color,fontWeight:600,opacity:.9}}>
+        {card.type==="major"?card.roman:card.rank}</div>
+      <div style={{fontSize:w*0.42,lineHeight:1}}>{card.sym}</div>
+      <div style={{textAlign:"center",marginBottom:w*0.14}}>
+        <div style={{fontFamily:"var(--cinzel)",fontSize:w*0.082,color:card.color}}>{card.en}</div></div>
+    </div>
+  );
+}
+function CardBack({w=118,style={}}){
+  const h=w*1.62;
+  return (
+    <div style={{width:w,height:h,borderRadius:10,
+      background:"repeating-linear-gradient(45deg,#1b1730,#1b1730 6px,#221c3a 6px,#221c3a 12px)",
+      border:"2px solid var(--gold)",boxShadow:"0 8px 20px rgba(0,0,0,.5)",position:"relative",
+      display:"flex",alignItems:"center",justifyContent:"center",...style}}>
+      <div style={{position:"absolute",inset:5,borderRadius:7,border:"1px solid rgba(200,162,74,.4)"}}/>
+      <div style={{fontSize:w*0.34,color:"var(--gold)",opacity:.85}}>✶</div>
+    </div>
+  );
+}
+function FlipCard({card,reversed,revealed,w=118}){
+  const h=w*1.62;
+  return (
+    <div style={{width:w,height:h,perspective:1100}}>
+      <div style={{position:"relative",width:"100%",height:"100%",transformStyle:"preserve-3d",
+        transition:"transform .82s cubic-bezier(.42,.05,.2,1)",transform:revealed?"rotateY(180deg)":"rotateY(0deg)"}}>
+        <div style={{position:"absolute",inset:0,backfaceVisibility:"hidden",WebkitBackfaceVisibility:"hidden"}}><CardBack w={w}/></div>
+        <div style={{position:"absolute",inset:0,backfaceVisibility:"hidden",WebkitBackfaceVisibility:"hidden",transform:"rotateY(180deg)"}}>
+          <CardFace card={card} reversed={reversed} w={w}/></div>
+      </div>
+    </div>
+  );
+}
+function Sparkles(){const n=11;
+  return (<div style={{position:"absolute",inset:0,pointerEvents:"none",zIndex:5}}>
+    {Array.from({length:n}).map((_,i)=>{const a=(i/n)*Math.PI*2+0.3;
+      return <span key={i} style={{position:"absolute",left:"50%",top:"46%",fontSize:i%2?12:17,
+        color:i%3?"#e6c877":"#fff",textShadow:"0 0 6px rgba(200,162,74,.9)",
+        "--tx":(Math.cos(a)*(60+(i%3)*22))+"px","--ty":(Math.sin(a)*(78+(i%3)*22))+"px",
+        animation:"spark 1s ease-out forwards",animationDelay:(i*0.018)+"s"}}>✦</span>;})}
+  </div>);}
+
+/* ============================ 오프라인 리딩 생성기 ============================ */
+function localReading(saju,drawn,q,name){
+  const el=saju.el;
+  const entries=Object.entries(el).sort((a,b)=>b[1]-a[1]);
+  const strong=entries[0][0], weak=entries[entries.length-1][0];
+  const mean=(d)=>{const m=MEANINGS[d.card.id]||{up:"",rev:""};return d.reversed?m.rev:m.up;};
+  let out=[];
+  out.push("【총평】");
+  out.push(`${name} 님은 일간 ${saju.dayMaster}(${saju.dayMasterEl})의 기운을 중심으로 살아가는 분입니다. 사주 오행은 ${strong} 기운이 두드러지고 ${weak} 기운이 옅어, ${EL_TRAIT[strong]} 결이 강하게 배어 있습니다. ${q?`“${q}”라는 물음`:"지금의 흐름"}을 여섯 장의 카드로 짚어 보겠습니다.`);
+  out.push("【사주 풀이】");
+  out.push(`${EL_TRAIT[strong]} 힘이 왕성하니 그 방향으로 밀고 나갈 때 일이 풀립니다. 다만 ${weak} 기운이 약해 ${EL_TRAIT[weak].replace("의","")} 자세를 의식적으로 보완하면 균형이 잡힙니다. ${saju.zodiac}띠의 해에 태어난 분답게, 조급함보다 때를 보는 눈이 재산입니다.`);
+  drawn.forEach((d,i)=>{const p=POSITIONS[i];
+    out.push(`【${p.ko}】`);
+    out.push(`${d.card.ko} (${d.reversed?"역방향":"정방향"}) — ${mean(d)}. ${p.frame}`);});
+  const fut=drawn[2], obs=drawn[5];
+  out.push("【대가의 조언】");
+  out.push(`앞으로의 흐름은 ${fut.card.ko}(${fut.reversed?"역":"정"})가, 넘어야 할 벽은 ${obs.card.ko}(${obs.reversed?"역":"정"})가 말해 줍니다. ${mean(obs)} — 바로 이 지점을 정면으로 마주하는 것이 열쇠입니다. 일간 ${saju.dayMaster}의 ${EL_TRAIT[saju.dayMasterEl]} 성정을 믿고, 한 걸음은 대담하게, 마무리는 신중하게 가세요. 답은 이미 당신 안에 있고, 카드는 그것을 비출 뿐입니다.`);
+  return out.join("\n");
+}
+
+/* ============================ 메인 앱 ============================ */
+function App(){
+  const [stage,setStage]=useState("intro"); // intro form shuffle draw reading
+  const [form,setForm]=useState({name:"",y:"1995",mo:"1",d:"1",h:"12",min:"0",noTime:false,q:""});
+  const [saju,setSaju]=useState(null);
+  const [pool,setPool]=useState([]);      // 78장 (섞은 뒤 펼침)
+  const [drawn,setDrawn]=useState([]);     // 선택한 6장
+  const [reading,setReading]=useState("");
+  const [offline,setOffline]=useState(false);
+  const [loading,setLoading]=useState(false);
+  const [error,setError]=useState(null);
+  const [muted,setMuted]=useState(false);
+  const [hover,setHover]=useState(-1);
+  const shuffleRef=useRef(null);
+
+  const set=(k,v)=>setForm(f=>({...f,[k]:v}));
+  const years=[];for(let i=2026;i>=1930;i--)years.push(i);
+  const days=Array.from({length:31},(_,i)=>i+1);
+  const hours=Array.from({length:24},(_,i)=>i);
+  const minutes=Array.from({length:60},(_,i)=>i);
+
+  function startShuffle(){
+    if(!form.name.trim()){setError("이름을 적어주세요.");return;}
+    if(!form.q.trim()){setError("무엇이 궁금한지 한 줄 적어주세요.");return;}
+    setError(null);
+    setSaju(computeSaju(+form.y,+form.mo,+form.d,+form.h,+form.min,!form.noTime));
+    setStage("shuffle");
+  }
+  useEffect(()=>{
+    if(stage==="shuffle"){
+      shuffleRef.current=setTimeout(()=>{
+        const shuffled=[...DECK].sort(()=>Math.random()-0.5)
+          .map(c=>({card:c,reversed:Math.random()<0.5,picked:false}));
+        setPool(shuffled); setStage("draw");
+      },8000);
+      return ()=>clearTimeout(shuffleRef.current);
+    }
+  },[stage]);
+
+  function pick(idx){
+    if(drawn.length>=6)return;
+    const item=pool[idx];
+    if(!item||item.picked)return;
+    ensureAudio();
+    const slot=drawn.length;
+    setPool(p=>p.map((x,i)=>i===idx?{...x,picked:true}:x));
+    setDrawn(d=>[...d,{card:item.card,reversed:item.reversed,revealed:false}]);
+    setTimeout(()=>{setDrawn(d=>d.map((x,i)=>i===slot?{...x,revealed:true}:x));chime(muted);},560);
+  }
+
+  async function getReading(){
+    setStage("reading");setLoading(true);setError(null);setReading("");setOffline(false);
+    const p=saju.pillars;
+    const ps=(nm,o)=>o?`${nm}주 ${STEMS_H[o.s]}${BR_H[o.b]}(${STEMS[o.s]}${BR[o.b]})`:`${nm}주 미상`;
+    const elStr=Object.entries(saju.el).map(([k,v])=>k+v).join(" ");
+    const cardStr=drawn.map((x,i)=>`${i+1}) [${POSITIONS[i].ko}·${POSITIONS[i].sub}] ${x.card.ko}(${x.card.en}) ${x.reversed?"역방향":"정방향"}`).join("\n");
+    const prompt=
+`당신은 30년 경력의 사주명리·타로 대가입니다. 따뜻하되 관록이 묻어나는 존댓말로, 근거를 짚어가며 풀어주세요.
+
+[상담자] 이름:${form.name} / 고민:${form.q}
+[사주팔자] ${ps("년",p.year)} / ${ps("월",p.month)} / ${ps("일",p.day)} / ${p.hour?ps("시",p.hour):"시주 미상"}
+- 일간(본원):${saju.dayMaster}(${saju.dayMasterEl}) / 오행:${elStr} / 띠:${saju.zodiac}
+[타로 6카드]
+${cardStr}
+
+아래 형식으로, 각 소제목은 반드시 【 】 로 감싸고 내용은 자연스러운 문단으로 써주세요. 사주와 카드를 계속 엮어주세요.
+【총평】(3~4문장) 【사주 풀이】(간결히) 【과거】 【현재】 【미래】 【내면】 【외부】 【방해】 【대가의 조언】(질문에 대한 구체적 실천으로 마무리)
+각 카드 풀이는 2~3문장, 정/역방향을 반영. 겁주지 말고 방향을 제시하세요.`;
+    try{
+      const res=await fetch("https://api.anthropic.com/v1/messages",{method:"POST",
+        headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({model:"claude-sonnet-4-6",max_tokens:3000,messages:[{role:"user",content:prompt}]})});
+      if(!res.ok)throw new Error("bad");
+      const data=await res.json();
+      const text=(data.content||[]).map(b=>b.type==="text"?b.text:"").join("\n").trim();
+      if(!text)throw new Error("empty");
+      setReading(text);
+    }catch(e){
+      setOffline(true);
+      setReading(localReading(saju,drawn,form.q,form.name));
+    }finally{setLoading(false);}
+  }
+
+  function reset(){setStage("intro");setSaju(null);setPool([]);setDrawn([]);setReading("");setError(null);setOffline(false);setHover(-1);}
+
+  return (
+    <div style={{minHeight:"100vh",width:"100%",color:"var(--cream)",fontFamily:"var(--serif)",position:"relative",overflow:"hidden",
+      background:"radial-gradient(1200px 700px at 50% -10%, #1a1330 0%, var(--night) 45%, var(--obsidian) 100%)"}}>
+      <Stars/>
+      <div style={{position:"relative",maxWidth:1000,margin:"0 auto",padding:"34px 16px 70px"}}>
+        <Header stage={stage} onReset={reset}/>
+        {stage==="intro" && <Intro onStart={()=>setStage("form")}/>}
+        {stage==="form" && <Form form={form} set={set} years={years} days={days} hours={hours} minutes={minutes} error={error} onSubmit={startShuffle}/>}
+        {stage==="shuffle" && <Shuffle name={form.name}/>}
+        {stage==="draw" && <Draw pool={pool} drawn={drawn} onPick={pick} onDone={getReading} muted={muted} setMuted={setMuted} hover={hover} setHover={setHover}/>}
+        {stage==="reading" && <Reading saju={saju} drawn={drawn} reading={reading} offline={offline} loading={loading} error={error} onRetry={getReading} onReset={reset} name={form.name} q={form.q}/>}
+      </div>
+    </div>
+  );
+}
+
+function Stars(){
+  const stars=useRef(Array.from({length:46},()=>({top:Math.random()*100,left:Math.random()*100,s:Math.random()*2+1,d:Math.random()*3}))).current;
+  return stars.map((s,i)=><span key={i} className="star" style={{top:s.top+"%",left:s.left+"%",width:s.s,height:s.s,animationDelay:s.d+"s"}}/>);
+}
+
+function Header({stage,onReset}){
+  return (<div style={{textAlign:"center",marginBottom:22,position:"relative"}}>
+    <div style={{fontFamily:"var(--cinzel)",letterSpacing:8,fontSize:12,color:"var(--gold)",opacity:.8}}>命 理 · 塔 羅</div>
+    <h1 style={{margin:"6px 0 4px",fontSize:32,fontWeight:700,color:"var(--goldBright)",textShadow:"0 0 24px rgba(200,162,74,.35)",letterSpacing:2}}>사주 타로 리딩 테이블</h1>
+    <div style={{fontSize:13,color:"var(--dim)"}}>사주팔자와 타로 여섯 장으로 읽는 당신의 흐름</div>
+    {stage!=="intro" && <button className="btn" onClick={onReset} style={{position:"absolute",right:0,top:0,background:"transparent",color:"var(--dim)",border:"1px solid var(--line)",borderRadius:8,padding:"6px 12px",fontSize:12}}>처음으로</button>}
+  </div>);
+}
+
+function Intro({onStart}){
+  return (<div className="fadeup" style={{textAlign:"center",padding:"18px 12px"}}>
+    <div style={{display:"flex",justifyContent:"center",marginBottom:6}}><Master mood="idle" size={150}/></div>
+    <Speech>“어서 오세요. 별과 절기가 정한 당신의 사주 위에, 제가 카드를 펼쳐 드리지요.”</Speech>
+    <p style={{maxWidth:520,margin:"20px auto",lineHeight:1.9,fontSize:15.5}}>
+      태어난 날과 시각으로 <b style={{color:"var(--goldBright)"}}>사주팔자</b>를 세우고, 마스터가 78장을 섞어 바닥에 펼칩니다.
+      그중 <b style={{color:"var(--goldBright)"}}>여섯 장</b>을 손수 고르면, 과거·현재·미래·내면·외부·방해의 자리에 놓아 함께 읽어 드립니다.</p>
+    <button className="btn" onClick={onStart} style={PB}>테이블에 앉기</button>
+  </div>);
+}
+
+function Form({form,set,years,days,hours,minutes,error,onSubmit}){
+  const hourBr=BR_TIME[Math.floor(mod(+form.h+1,24)/2)];
+  return (<div className="fadeup" style={PANEL}>
+    <L>이름</L>
+    <input value={form.name} onChange={e=>set("name",e.target.value)} placeholder="상담자의 이름" style={INP}/>
+    <L>생년월일 (양력)</L>
+    <div style={{display:"flex",gap:8}}>
+      <S value={form.y} onChange={v=>set("y",v)} opts={years} suf="년" flex={1.4}/>
+      <S value={form.mo} onChange={v=>set("mo",v)} opts={[...Array(12)].map((_,i)=>i+1)} suf="월"/>
+      <S value={form.d} onChange={v=>set("d",v)} opts={days} suf="일"/>
+    </div>
+    <L>태어난 시각 {!form.noTime && <span style={{color:"var(--jade)",fontSize:12}}>· {hourBr}</span>}</L>
+    <div style={{display:"flex",gap:8,alignItems:"center",flexWrap:"wrap"}}>
+      <S value={form.h} onChange={v=>set("h",v)} opts={hours} suf="시" disabled={form.noTime} flex={1}/>
+      <S value={form.min} onChange={v=>set("min",v)} opts={minutes} suf="분" disabled={form.noTime} flex={1}/>
+      <label style={{display:"flex",alignItems:"center",gap:6,color:"var(--dim)",fontSize:13,cursor:"pointer",whiteSpace:"nowrap"}}>
+        <input type="checkbox" checked={form.noTime} onChange={e=>set("noTime",e.target.checked)}/>시간 모름</label>
+    </div>
+    <div style={{color:"rgba(236,226,201,.35)",fontSize:11,marginTop:6}}>※ 한국 표준시(KST) 기준 · 분까지 넣으면 절기·시주 경계가 더 정확해집니다.</div>
+    <L>지금의 상황 · 궁금한 일</L>
+    <textarea value={form.q} onChange={e=>set("q",e.target.value)} placeholder="예) 지금 다니는 회사를 옮겨야 할지 고민이에요. 올해 안에 좋은 변화가 있을까요?" style={{...INP,minHeight:96,resize:"vertical",lineHeight:1.6}}/>
+    {error && <div style={ERR}>{error}</div>}
+    <button className="btn" onClick={onSubmit} style={{...PB,width:"100%",marginTop:18}}>카드 섞기 시작 →</button>
+  </div>);
+}
+
+function Shuffle({name}){
+  const backs=Array.from({length:14},(_,i)=>i);
+  return (<div className="fadeup" style={{textAlign:"center",padding:"6px 0"}}>
+    <div style={{display:"flex",justifyContent:"center",marginBottom:4}}><Master mood="shuffle" size={150}/></div>
+    <Speech><b style={{color:"var(--goldBright)"}}>{name}</b> 님을 위해 78장의 기운을 정돈하고 있습니다… 잠시만요.</Speech>
+    <div style={{position:"relative",height:120,maxWidth:460,margin:"18px auto 0"}}>
+      {backs.map(i=>{const off=(i-6.5)*13;
+        return <div key={i} style={{position:"absolute",left:"50%",top:6,transform:`translateX(calc(-50% + ${off}px)) rotate(${(i-6.5)*4}deg)`,animation:`floaty ${1.4+(i%4)*.15}s ease-in-out infinite`,animationDelay:(i*.05)+"s"}}><CardBack w={58}/></div>;})}
+    </div>
+    <div style={{maxWidth:340,height:6,background:"rgba(255,255,255,.08)",borderRadius:99,margin:"22px auto 0",overflow:"hidden"}}>
+      <div style={{height:"100%",background:"linear-gradient(90deg,var(--gold),var(--goldBright))",animation:"fill 8s linear forwards"}}/>
+    </div>
+  </div>);
+}
+
+/* --- 78장 펼치기 + 직접 6장 선택 --- */
+function Draw({pool,drawn,onPick,onDone,muted,setMuted,hover,setHover}){
+  const reduce=typeof window!=="undefined"&&window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const remaining=pool.map((it,i)=>({it,i})).filter(x=>!x.it.picked);
+  const done=drawn.length>=6;
+  const all=done&&drawn.every(d=>d.revealed);
+  const FANW=760, CW=50;
+  return (<div className="fadeup">
+    <div style={{position:"relative",textAlign:"center",marginBottom:10}}>
+      <div style={{display:"flex",justifyContent:"center",marginBottom:2}}><Master mood={done?"advise":"invite"} size={104}/></div>
+      <Speech>{done?"여섯 장이 모두 자리를 찾았습니다. 이제 풀어 드리지요.":"펼쳐진 카드 중에서 마음이 이끄는 대로 여섯 장을 골라 보세요."}</Speech>
+      <div style={{color:"var(--dim)",fontSize:13,marginTop:8}}>{drawn.length} / 6 선택</div>
+      <button className="btn" onClick={()=>setMuted(m=>!m)} title="소리" style={{position:"absolute",right:0,top:0,background:"transparent",border:"1px solid var(--line)",borderRadius:8,padding:"5px 9px",color:"var(--dim)",fontSize:15}}>{muted?"🔕":"🔔"}</button>
+    </div>
+
+    {/* 6 자리 */}
+    <div style={{display:"flex",flexWrap:"wrap",gap:12,justifyContent:"center",padding:"16px 8px",background:"rgba(0,0,0,.22)",borderRadius:16,border:"1px solid var(--line)"}}>
+      {POSITIONS.map((pos,i)=>{const d=drawn[i];
+        return (<div key={pos.key} style={{width:118,textAlign:"center"}}>
+          <div style={{fontFamily:"var(--cinzel)",fontSize:11,color:"var(--gold)",marginBottom:3,letterSpacing:1}}>{i+1}</div>
+          <div style={{height:196,display:"flex",alignItems:"center",justifyContent:"center",position:"relative"}}>
+            {d?(<div style={{position:"relative",animation:"deal .58s cubic-bezier(.2,.7,.3,1) both"}}>
+              {d.revealed && !reduce && <div style={{position:"absolute",left:"50%",top:"50%",width:140,height:140,borderRadius:"50%",pointerEvents:"none",background:"radial-gradient(circle,rgba(200,162,74,.33),transparent 65%)",animation:"ring 1s ease-out forwards"}}/>}
+              <FlipCard card={d.card} reversed={d.reversed} revealed={d.revealed} w={106}/>
+              {d.revealed && !reduce && <Sparkles/>}
+            </div>):(
+              <div style={{width:106,height:172,borderRadius:10,border:"1.5px dashed var(--line)",display:"flex",alignItems:"center",justifyContent:"center",color:"rgba(200,162,74,.35)",fontSize:24}}>✦</div>)}
+          </div>
+          <div style={{color:"var(--goldBright)",fontSize:14,fontWeight:700,marginTop:2}}>{pos.ko}</div>
+          <div style={{color:"var(--dim)",fontSize:11}}>{pos.sub}</div>
+        </div>);})}
+    </div>
+
+    {/* 펼친 78장 (부채꼴) */}
+    {!done && (
+      <div style={{marginTop:22,overflowX:"auto",overflowY:"hidden",WebkitOverflowScrolling:"touch"}}>
+        <div style={{position:"relative",height:220,width:FANW,margin:"0 auto",minWidth:FANW,animation:"fanIn .6s ease both"}}>
+          {remaining.map(({it,i},k)=>{const M=remaining.length;
+            const t=M<=1?0.5:k/(M-1);
+            const x=20+t*(FANW-CW-40);
+            const arc=Math.sin(t*Math.PI);
+            const y=54-arc*34;
+            const rot=(t-0.5)*38;
+            const isH=hover===i;
+            return (
+              <div key={it.card.id} className="fancard" role="button" tabIndex={0}
+                onClick={()=>onPick(i)} onKeyDown={e=>{if(e.key==="Enter"||e.key===" ")onPick(i);}}
+                onMouseEnter={()=>setHover(i)} onMouseLeave={()=>setHover(-1)}
+                style={{position:"absolute",left:x,top:isH?y-30:y,zIndex:isH?999:k,cursor:"pointer",
+                  transform:`rotate(${rot}deg) ${isH?"scale(1.12)":""}`,transformOrigin:"bottom center",
+                  filter:isH?"drop-shadow(0 12px 18px rgba(200,162,74,.5))":"none"}}>
+                <CardBack w={CW}/>
+              </div>);})}
+        </div>
+      </div>
+    )}
+    {!done && <div style={{textAlign:"center",color:"rgba(236,226,201,.4)",fontSize:11,marginTop:6}}>← 좌우로 넘겨 카드를 볼 수 있어요 · 원하는 카드를 눌러 선택 →</div>}
+
+    <div style={{textAlign:"center",marginTop:22}}>
+      {done && <button className="btn" onClick={onDone} disabled={!all} style={{...PB,opacity:all?1:.5,background:"linear-gradient(135deg,var(--oxblood),#b8492f)"}}>🔮 대가의 리딩 받기</button>}
+    </div>
+  </div>);
+}
+
+function Reading({saju,drawn,reading,offline,loading,error,onRetry,onReset,name,q}){
+  return (<div className="fadeup">
+    <div style={{display:"flex",justifyContent:"center",marginBottom:6}}><Master mood="advise" size={110}/></div>
+    <Speech>{name} 님, 여섯 장이 모두 뒤집혔습니다. 사주와 함께 풀어 드리지요.</Speech>
+    <div style={{height:10}}/>
+    <SajuChart saju={saju} name={name}/>
+    <div style={{display:"flex",gap:10,overflowX:"auto",padding:"14px 4px 18px",justifyContent:"center",flexWrap:"wrap"}}>
+      {drawn.map((d,i)=>(<div key={i} style={{textAlign:"center",flex:"0 0 auto"}}>
+        <div style={{color:"var(--goldBright)",fontSize:12,fontWeight:700,marginBottom:4}}>{POSITIONS[i].ko}</div>
+        <CardFace card={d.card} reversed={d.reversed} w={88}/></div>))}
+    </div>
+    <div style={{...PANEL,marginTop:8}}>
+      <div style={{color:"var(--dim)",fontSize:13,marginBottom:14,borderLeft:"2px solid var(--gold)",paddingLeft:10}}>“{q}”</div>
+      {loading && (<div style={{textAlign:"center",padding:"30px 0",color:"var(--gold)"}}>
+        <div style={{fontSize:38,animation:"floaty 2.5s infinite"}}>🕯️</div>
+        <div style={{marginTop:12}}>대가가 당신의 사주와 카드를 들여다보고 있습니다…</div></div>)}
+      {!loading && reading && (<>
+        {offline && <div style={{fontSize:11,color:"var(--jade)",marginBottom:10}}>· 오프라인 해석 모드 (서버 연결 없이 카드·사주로 풀이)</div>}
+        <FormattedReading text={reading}/>
+      </>)}
+    </div>
+    {!loading && reading && (<div style={{textAlign:"center",marginTop:22,display:"flex",gap:12,justifyContent:"center",flexWrap:"wrap"}}>
+      <button className="btn" onClick={onRetry} style={GB}>다시 리딩</button>
+      <button className="btn" onClick={onReset} style={PB}>새로 보기</button>
+    </div>)}
+  </div>);
+}
+
+function SajuChart({saju,name}){
+  const p=saju.pillars;
+  const cols=[["시주",p.hour],["일주",p.day],["월주",p.month],["년주",p.year]];
+  return (<div style={{...PANEL,marginBottom:14}}>
+    <div style={{display:"flex",justifyContent:"space-between",alignItems:"baseline",flexWrap:"wrap",gap:8,marginBottom:14}}>
+      <div style={{color:"var(--goldBright)",fontSize:18,fontWeight:700}}>{name} 님의 사주팔자</div>
+      <div style={{color:"var(--dim)",fontSize:12}}>{saju.solarYear}년생 · {saju.zodiac}띠 · 일간 <b style={{color:EL_COLOR[saju.dayMasterEl]}}>{saju.dayMaster}({saju.dayMasterEl})</b></div>
+    </div>
+    <div style={{display:"flex",gap:8,justifyContent:"center"}}>
+      {cols.map(([label,o],i)=>(<div key={i} style={{flex:1,maxWidth:92,textAlign:"center"}}>
+        <div style={{color:"var(--dim)",fontSize:11,marginBottom:6}}>{label}</div>
+        {o?(<><HCell el={STEM_EL[o.s]} han={STEMS_H[o.s]} kr={STEMS[o.s]}/><HCell el={BR_EL[o.b]} han={BR_H[o.b]} kr={BR[o.b]}/></>):(
+          <div style={{color:"rgba(236,226,201,.3)",fontSize:12,padding:"18px 0"}}>미상</div>)}
+      </div>))}
+    </div>
+    <div style={{marginTop:16,display:"flex",gap:6,justifyContent:"center",flexWrap:"wrap"}}>
+      {Object.entries(saju.el).map(([k,v])=>(<div key={k} style={{display:"flex",alignItems:"center",gap:5,background:"rgba(0,0,0,.25)",padding:"4px 10px",borderRadius:20,fontSize:13}}>
+        <span style={{width:9,height:9,borderRadius:99,background:EL_COLOR[k],display:"inline-block"}}/>
+        <b style={{color:"var(--cream)"}}>{k}</b><span style={{color:"var(--gold)"}}>{v}</span></div>))}
+    </div>
+    <div style={{textAlign:"center",color:"rgba(236,226,201,.35)",fontSize:11,marginTop:10}}>※ 태양 황경 기반 절기·입춘 보정을 적용한 만세력입니다.</div>
+  </div>);
+}
+function HCell({el,han,kr}){
+  return (<div style={{background:EL_COLOR[el]+"22",border:"1px solid "+EL_COLOR[el]+"66",borderRadius:8,padding:"7px 0",marginBottom:5}}>
+    <div style={{fontSize:24,color:EL_COLOR[el],fontWeight:700,lineHeight:1}}>{han}</div>
+    <div style={{fontSize:11,color:"var(--dim)",marginTop:2}}>{kr}·{el}</div></div>);
+}
+
+function FormattedReading({text}){
+  const lines=text.split("\n").filter(l=>l.trim()!=="");
+  return (<div style={{lineHeight:1.95,fontSize:15.5}}>
+    {lines.map((line,i)=>{const m=line.match(/^\s*【\s*(.+?)\s*】\s*(.*)$/);
+      if(m)return (<div key={i} style={{marginTop:i===0?0:20}}>
+        <div style={{fontFamily:"var(--serif)",color:"var(--goldBright)",fontSize:17,fontWeight:700,display:"flex",alignItems:"center",gap:8}}>
+          <span style={{color:"var(--gold)"}}>❖</span>{m[1]}</div>
+        {m[2] && <p style={{margin:"6px 0 0",color:"var(--cream)"}}>{m[2]}</p>}</div>);
+      return <p key={i} style={{margin:"6px 0 0",color:"var(--cream)"}}>{line}</p>;})}
+  </div>);
+}
+
+/* --- 작은 컴포넌트 & 스타일 --- */
+function L({children}){return <div style={{color:"var(--gold)",fontSize:13,margin:"16px 0 7px",letterSpacing:.5}}>{children}</div>;}
+function S({value,onChange,opts,suf,flex=1,disabled}){
+  return <select value={value} onChange={e=>onChange(e.target.value)} disabled={disabled}
+    style={{...INP,flex,opacity:disabled?.4:1,padding:"11px 8px"}}>
+    {opts.map(o=><option key={o} value={o}>{o}{suf}</option>)}</select>;
+}
+const PANEL={background:"linear-gradient(180deg,var(--panel),var(--panel2))",border:"1px solid var(--line)",borderRadius:16,padding:"22px 20px",boxShadow:"0 18px 50px rgba(0,0,0,.4)",maxWidth:640,margin:"0 auto"};
+const INP={width:"100%",padding:"11px 13px",borderRadius:10,background:"rgba(0,0,0,.32)",border:"1px solid var(--line)",color:"var(--cream)",fontSize:15,outline:"none"};
+const PB={background:"linear-gradient(135deg,var(--gold),var(--goldBright))",color:"#241a05",fontWeight:700,fontSize:16,padding:"13px 30px",borderRadius:12,boxShadow:"0 10px 26px rgba(200,162,74,.35)",letterSpacing:.5};
+const GB={background:"transparent",color:"var(--gold)",border:"1px solid var(--gold)",fontWeight:700,fontSize:15,padding:"12px 26px",borderRadius:12};
+const ERR={background:"rgba(143,45,45,.2)",border:"1px solid var(--oxblood)",color:"#e8a9a9",padding:"10px 14px",borderRadius:10,fontSize:14,marginTop:14};
+
+ReactDOM.createRoot(document.getElementById("root")).render(<App/>);
+</script>
+</body>
+</html>
